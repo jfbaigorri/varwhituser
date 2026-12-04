@@ -1,4 +1,4 @@
-name: Publicar VAR Terreno
+name: Publicar VAP Demo de Usuarios
 
 on:
   push:
@@ -33,11 +33,11 @@ jobs:
           import shutil
           from pathlib import Path
 
-          destination = Path(os.environ["RUNNER_TEMP"]) / "var-terreno-pages"
+          destination = Path(os.environ["RUNNER_TEMP"]) / "vap-users-pages"
           destination.mkdir()
 
           required = [
-              "index.html", "style.css", "app.js", "schema.js", "i18n.js",
+              "index.html", "style.css", "app.js", "schema.js", "i18n.js", "demo-auth.js",
               "score.js", "dictation.js", "manifest.webmanifest", "jci-logo.png",
               "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png",
               "icon-maskable.png", "pdf-export.js", "pdf-lib.min.js",
@@ -46,7 +46,7 @@ jobs:
               *[f"voice-es-0.42-{part}.bin" for part in "abc"],
               *[f"voice-en-0.15-{part}.bin" for part in "abcd"],
           ]
-          examples = ["VAR-Demo.json", "VAR-Evaluacion-de-prueba-80-con-evidencias.json"]
+          examples = ["evaluaciones-demo.json"]
           for filename in required + [name for name in examples if Path(name).is_file()]:
               shutil.copyfile(filename, destination / filename)
 
@@ -55,8 +55,8 @@ jobs:
           if not re.fullmatch(r"[0-9a-f]{40}", revision):
               raise ValueError("Revisión de GitHub inválida")
           worker, replacements = re.subn(
-              r"(const\s+cacheName\s*=\s*)['\"]var-terreno-[^'\"]+['\"]",
-              lambda match: match[1] + "'var-terreno-gh-" + revision + "'",
+              r"""(const\s+cacheName\s*=\s*cachePrefix\s*\+\s*)['"][^'"]+['"]""",
+              lambda match: match[1] + "'gh-" + revision + "'",
               worker,
               count=1,
           )
@@ -68,7 +68,7 @@ jobs:
       - name: Subir archivos del sitio
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ runner.temp }}/var-terreno-pages
+          path: ${{ runner.temp }}/vap-users-pages
       - name: Publicar en GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
