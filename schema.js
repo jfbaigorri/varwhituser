@@ -34,7 +34,7 @@ const schema = {
       "units": [
         [
           {"label": "Tamaño del tanque", "cell": "B39", "kind": "text", "part": ""},
-          {"label": "¿estádo hidrostático del tanque vigente?", "cell": "C39", "kind": "check", "part": ""},
+          {"label": "¿Estádo hidrostático del tanque vigente?", "cell": "C39", "kind": "check", "part": ""},
           {"label": "¿El tanque está libre de daños físicos o corrosión?", "cell": "D39", "kind": "check", "part": ""},
           {"label": "¿Sin señales de fuga o descarga?", "cell": "F39", "kind": "check", "part": ""},
           {"label": "¿El nivel de agente está correcto?", "cell": "H39", "kind": "check", "part": ""},
