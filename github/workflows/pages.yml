@@ -1,0 +1,74 @@
+name: Publicar VAR Terreno
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Pages
+        uses: actions/configure-pages@v5
+      - name: Preparar el sitio y renovar la caché
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import shutil
+          from pathlib import Path
+
+          destination = Path(os.environ["RUNNER_TEMP"]) / "var-terreno-pages"
+          destination.mkdir()
+
+          required = [
+              "index.html", "style.css", "app.js", "schema.js", "i18n.js",
+              "score.js", "dictation.js", "manifest.webmanifest", "jci-logo.png",
+              "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png",
+              "icon-maskable.png", "pdf-export.js", "pdf-lib.min.js",
+              "pdf-lib-LICENSE.txt", "var-pdf-template.pdf", "var-pdf-cells.json",
+              "voice-LICENSE.txt", "vosk-0.0.8.js",
+              *[f"voice-es-0.42-{part}.bin" for part in "abc"],
+              *[f"voice-en-0.15-{part}.bin" for part in "abcd"],
+          ]
+          examples = ["VAR-Demo.json", "VAR-Evaluacion-de-prueba-80-con-evidencias.json"]
+          for filename in required + [name for name in examples if Path(name).is_file()]:
+              shutil.copyfile(filename, destination / filename)
+
+          worker = Path("sw.js").read_text(encoding="utf-8")
+          revision = os.environ["GITHUB_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{40}", revision):
+              raise ValueError("Revisión de GitHub inválida")
+          worker, replacements = re.subn(
+              r"(const\s+cacheName\s*=\s*)['\"]var-terreno-[^'\"]+['\"]",
+              lambda match: match[1] + "'var-terreno-gh-" + revision + "'",
+              worker,
+              count=1,
+          )
+          if replacements != 1:
+              raise ValueError("No se encontró cacheName en sw.js")
+          (destination / "sw.js").write_text(worker, encoding="utf-8")
+          (destination / ".nojekyll").touch()
+          PY
+      - name: Subir archivos del sitio
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/var-terreno-pages
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
