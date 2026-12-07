@@ -2,6 +2,12 @@ let language = 'es';
 try { if (localStorage.getItem('vap-users-demo-language:'+new URL('./',location.href).pathname)==='en') language='en'; } catch {}
 document.documentElement.lang = language;
 const translations = {
+  "Avance general": "Overall Progress",
+  "Avance de respuestas": "Answer Progress",
+  "Sin iniciar": "Not Started",
+  "En curso": "In Progress",
+  "Completa": "Complete",
+  "No aplica": "Not Applicable",
   "Rol evaluador": "Evaluator role",
   "Rol supervisor": "Supervisor role",
   "Cerrar sesión": "Sign out",

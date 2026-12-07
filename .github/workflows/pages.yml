@@ -37,7 +37,7 @@ jobs:
           destination.mkdir()
 
           required = [
-              "index.html", "style.css", "app.js", "schema.js", "i18n.js", "demo-auth.js",
+              "index.html", "style.css", "inter-latin.woff2", "inter-OFL.txt", "app.js", "schema.js", "i18n.js", "demo-auth.js",
               "score.js", "dictation.js", "manifest.webmanifest", "jci-logo.png",
               "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png",
               "icon-maskable.png", "pdf-export.js", "pdf-lib.min.js",

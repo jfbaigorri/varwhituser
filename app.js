@@ -112,15 +112,18 @@ async function home() {
     catch { message('No se pudo importar el respaldo.',true); }
     finally { e.target.value = ''; }
   }});
-  clear(el('h1',{},tr('Evaluaciones de terreno')),
-    el('p',{},tr('Registra la revisión del sistema de supresión, adjunta fotos y retoma cada evaluación desde este dispositivo.')),
-    el('div',{class:'toolbar'},button('Nueva evaluación',async () => {
+  const create = button('Nueva evaluación',async () => {
       if(changing) return;
       changing = true;
       record = demoAssignVisit({id:uid(),updated:Date.now(),items:{},units:{},state:'open'});
       try { await save(); overview(); } catch { overview(); }
       finally {changing = false;}
-    },'primary'),el('label',{class:'button'},tr('Importar respaldo'),restore)),
+    },'primary');
+  clear(el('div',{class:'dashboard-hero'},
+    el('div',{},el('h1',{},tr('Evaluaciones de terreno')),
+      el('p',{},tr('Registra la revisión del sistema de supresión, adjunta fotos y retoma cada evaluación desde este dispositivo.'))),
+    el('div',{class:'toolbar dashboard-actions'},
+      el('label',{class:'button'},tr('Importar respaldo'),restore),create)),
     evaluationDashboard(records));
 }
 
@@ -183,10 +186,11 @@ function evaluationDashboard(records) {
     visibleTotals.hidden = dashboardEvaluator===null;
     visibleTotals.textContent = String(visible.length-closed)+' '+tr('abiertas')+' · '+String(closed)+' '+tr('cerradas');
     list.replaceChildren(...(visible.length ? visible.map(visit=>
-      el('article',{class:'card record'},el('div',{},el('b',{},title(visit)),
-        ...(dashboardEvaluator===null ? [el('p',{class:'dashboard-evaluator'},evaluatorName(visit) || tr('Sin evaluador asignado'))] : []),
-        el('div',{class:'visit-meta'},evaluationStatus(visit),el('span',{},tr('Próxima visita')+' · '+nextVisit(visit))),
-        scoreBadge(visit.items)),button('Abrir',()=>{record=visit;overview();})))
+      el('article',{class:'card record evaluation-card'},scoreRing(visit.items),
+        el('div',{class:'evaluation-card-copy'},el('b',{},title(visit)),
+          el('p',{class:'evaluation-card-meta'},
+            (evaluatorName(visit) || tr('Sin evaluador asignado'))+' · '+tr('Próxima visita')+' '+nextVisit(visit))),
+        el('div',{class:'evaluation-card-actions'},evaluationStatus(visit),button('Abrir',()=>{record=visit;overview();}))))
       : [el('p',{class:'dashboard-empty'},tr('Sin evaluaciones para este evaluador.'))]));
   }
 }
@@ -211,6 +215,13 @@ function uid() {
   return globalThis.crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 function title(r = record) { return [r.items.E12?.value,r.items.C12?.value].filter(Boolean).join(' · ') || tr('Evaluación sin identificar'); }
+function scoreRing(items) {
+  const {score} = calculateVarScore(items);
+  const percentage = score===null ? 0 : Math.min(100,Math.max(0,score*100));
+  const label = score===null ? 'N/A' : new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:0}).format(score);
+  return el('div',{class:'score-ring',style:'--score-fill:'+percentage+'%',
+    role:'img','aria-label':tr('Puntuación VAR')+' '+formatScore(score)},el('span',{'aria-hidden':'true'},label));
+}
 function scoreBadge(items) {
   const {score} = calculateVarScore(items);
   return el('p',{class:'score-badge'},el('span',{},tr('Puntuación VAR')),el('strong',{},formatScore(score)));
@@ -264,29 +275,58 @@ async function deleteEvaluation() {
   message('Evaluación borrada de este dispositivo.');
 }
 
+function progressBar(done,total) {
+  return el('progress',{value:done,max:Math.max(1,total),
+    'aria-label':tr('Avance de respuestas')});
+}
+
+function answeredCount(fields,items) {
+  return fields.filter(field=>Boolean(String(items[field.cell]?.value ?? '').trim())).length;
+}
+
 function overview() {
   renderCurrent = overview;
-  const panel = record.items.C19?.value;
-  const groups = schema.groups.map((g,i) => {
-    let active = true;
-    if (panel && i===5) active = !panel.startsWith('Checkfire');
-    if (panel && i===6) active = panel.startsWith('Checkfire');
-    const checks = g.units.slice(0,limit(g)).flatMap(unit => relevant(g,unit)).filter(f => f.kind==='check');
-    const done = checks.filter(f => record.items[f.cell]?.value).length;
-    return button(el('span',{},tr(g.title),el('br'),el('small',{},active ? (language==='en' ? `${done} of ${checks.length} answered` : `${done} de ${checks.length} respondidos`) : tr('Otro tipo de panel'))),()=>checklist(i));
+  const {items} = record;
+  const panel = items.C19?.value;
+  const formSections = [
+    {label:'Datos de la evaluación',fields:schema.fields,open:details},
+    ...schema.groups.map((group,index)=>{
+      const applicable = !panel || (index!==5 && index!==6) ||
+        (index===6 ? panel.startsWith('Checkfire') : !panel.startsWith('Checkfire'));
+      const fields = applicable ? group.units.slice(0,limit(group)).flatMap(unit=>relevant(group,unit)).filter(f=>f.kind==='check') : [];
+      return {label:group.title,fields,open:()=>checklist(index),applicable};
+    })
+  ];
+  const totals = formSections.flatMap(group=>group.fields);
+  const done = answeredCount(totals,items);
+  const countText = (current,total) => language==='en' ? `${current} of ${total} answered` : `${current} de ${total} respondidas`;
+  const cards = formSections.map(group=>{
+    const total = group.fields.length;
+    const answered = answeredCount(group.fields,items);
+    const state = group.applicable===false ? 'No aplica' : answered===0 ? 'Sin iniciar' : answered===total ? 'Completa' : 'En curso';
+    const modifier = state==='Completa' ? 'complete' : state==='En curso' ? 'active' : 'idle';
+    return button(el('span',{class:'section-card-body'},
+      el('strong',{},tr(group.label)),
+      el('small',{},group.applicable===false ? tr('Otro tipo de panel') : countText(answered,total)),
+      progressBar(answered,total),
+      el('span',{class:'section-state section-state-'+modifier},tr(state))), group.open,'section-card');
   });
-  clear(button('Evaluaciones',goHome),el('h1',{},title()),scoreBadge(record.items),
-    el('div',{class:'card visit-detail'},
-      el('div',{class:'visit-meta'},evaluationStatus(record),
-        el('span',{},tr('Evaluador')+' · '+(evaluatorName(record) || tr('Sin evaluador asignado'))),
-        el('span',{},tr('Próxima visita')+' · '+nextVisit(record))),
+  const questionCount = language==='en' ? `${done} of ${totals.length} questions` : `${done} de ${totals.length} preguntas`;
+  clear(button('Evaluaciones',goHome),
+    el('div',{class:'evaluation-heading'},
+      el('div',{},el('h1',{},title()),
+        el('p',{class:'evaluation-heading-meta'}, (evaluatorName(record) || tr('Sin evaluador asignado'))+' · '+tr('Próxima visita')+' '+nextVisit(record))),
+      el('div',{class:'evaluation-heading-status'},evaluationStatus(record),scoreBadge(items))),
+    el('section',{class:'card evaluation-progress'},el('div',{class:'evaluation-progress-copy'},
+      el('h2',{},tr('Avance general')),el('p',{},questionCount),progressBar(done,totals.length)),
       button(isClosed(record)?'Reabrir evaluación':'Cerrar evaluación',toggleEvaluationStatus)),
-    el('h2',{},tr('Formulario')),
-    el('div',{class:'section-grid'},button('Datos de la evaluación',details),...groups,button('Hallazgos y cierre',closing)),
-    el('div',{class:'card actions'},el('h2',{},tr('Exportar evaluación')),
+    el('h2',{class:'evaluation-section-title'},tr('Formulario')),
+    el('div',{class:'section-grid evaluation-grid'},...cards),
+    el('div',{class:'toolbar'},button('Hallazgos y cierre',closing)),
+    el('div',{class:'card actions evaluation-exports'},el('h2',{},tr('Exportar evaluación')),
       el('p',{},tr('Descarga el formato VAR en PDF o usa el CSV para traspasar datos a Excel. El respaldo permite continuar en otro equipo.')),
       el('div',{class:'toolbar'},button('Descargar PDF del VAR',exportVarPdf,'primary'),button('Informe HTML con fotos',exportReport),button('CSV para Excel',exportCsv),button('Respaldo completo',exportBackup))),
-    el('div',{class:'toolbar'},button('Borrar evaluación',deleteEvaluation,'danger')));
+    el('div',{class:'evaluation-delete'},button('Borrar evaluación',deleteEvaluation,'danger')));
 }
 
 function section(titleText,...nodes) {
